@@ -1,0 +1,11 @@
+cff-version: 1.2.0
+message: "If you use this analytical pipeline, please cite it as below."
+type: software
+title: "Reproducible analytical pipeline: Diversity, composition, and inferred functional potential of soil bacterial and fungal communities in secondary forest, cacao, and rubber monocultures in the Colombian Amazon"
+authors:
+  - family-names: "Perdomo Correa"
+    given-names: "Joan Steven"
+    affiliation: "Universidad de la Amazonia"
+year: 2026
+license: MIT
+repository-code: "https://github.com/avcatolanis-art/amazonian-soil-microbiome-thesis"

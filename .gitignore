@@ -1,0 +1,25 @@
+# R & RStudio temporary files
+.Rproj.user/
+.Rhistory
+.RData
+.Ruserdata
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Local data matrices, outputs, and binary artifacts (excluded from code-only repository)
+*.rds
+*.tsv
+*.csv
+*.xlsx
+*.fasta
+*.fa
+*.fna
+*.fastq
+*.fq
+*.gz
+*.zip
+*.pdf
+*.png
+*.docx
