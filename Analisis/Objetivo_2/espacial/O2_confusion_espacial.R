@@ -1,0 +1,45 @@
+# Diagnóstico de confusión espacio–suelo–cobertura (adaptación a 9 parcelas del protocolo del revisor)
+suppressMessages({library(vegan); library(sf)})
+set.seed(42)
+if (dir.exists("Analisis")) setwd("Analisis")
+base <- readRDS("Objetivo_2/resultados/objetos/O2_base_analitica_Hellinger.rds")
+coor <- read.delim("Objetivo_2/resultados/tablas/O2_mantel_coordenadas.tsv")
+pca  <- read.delim("Objetivo_1/resultados/tablas/O1_suelos_PCA_scores.tsv")
+lab  <- attr(base$distancias$ITS2,"Labels")
+stopifnot(identical(lab, attr(base$distancias$`16S`,"Labels")))
+meta <- merge(data.frame(ParcelaUID=lab, ord=seq_along(lab)), coor[,c("ParcelaUID","longitude","latitude","Cobertura")])
+meta <- merge(meta, pca[,c("ParcelaUID","PC1","PC2")]); meta <- meta[order(meta$ord),]
+suel <- as.data.frame(base$suelos); suel <- suel[match(lab, suel$ParcelaUID),]
+meta$BT <- if ("BT" %in% names(suel)) suel[["BT"]] else NA
+stopifnot(identical(meta$ParcelaUID, lab))
+pts <- st_transform(st_as_sf(meta, coords=c("longitude","latitude"), crs=4326), 32618)
+xy <- st_coordinates(pts); geo <- dist(xy); soil <- dist(meta$PC1)
+meta$cob <- factor(meta$Cobertura)
+sp <- data.frame(x=as.numeric(scale(xy[,1])), y=as.numeric(scale(xy[,2])))
+dd <- cbind(meta, sp)
+P <- 9999
+out <- list()
+cat("\n=== PASO 1: confusión ===\n")
+m <- mantel(geo, soil, method="spearman", permutations=P); cat(sprintf("geo vs suelo(PC1): rho=%.3f p=%.4f\n", m$statistic, m$signif))
+same <- outer(meta$cob, meta$cob, "==")[lower.tri(diag(9))]
+print(tapply(as.vector(geo), ifelse(same,"misma cobertura","distinta"), function(v) round(c(min=min(v),mediana=median(v),max=max(v)))))
+for (mk in c("ITS2","16S")) {
+  bc <- base$distancias[[mk]]
+  cat("\n####", mk, "####\n")
+  m1 <- mantel(bc, geo, method="spearman", permutations=P); cat(sprintf("comunidad vs geo: rho=%.3f p=%.4f\n", m1$statistic, m1$signif))
+  m2 <- mantel(bc, soil, method="spearman", permutations=P); cat(sprintf("comunidad vs suelo: rho=%.3f p=%.4f\n", m2$statistic, m2$signif))
+  cat("=== PASO 2: Mantel parcial ===\n")
+  a <- mantel.partial(bc, soil, geo, method="spearman", permutations=P); cat(sprintf("suelo | espacio: rho=%.3f p=%.4f\n", a$statistic, a$signif))
+  b <- mantel.partial(bc, geo, soil, method="spearman", permutations=P); cat(sprintf("espacio | suelo: rho=%.3f p=%.4f\n", b$statistic, b$signif))
+  cat("=== PASO 3: partición de varianza ===\n")
+  vp <- varpart(bc, ~PC1, sp, data=meta); print(round(vp$part$indfract[,c("Df","Adj.R.squared")],3))
+  f1 <- anova(dbrda(bc ~ PC1 + Condition(x + y), data=dd), permutations=P)
+  f2 <- anova(dbrda(bc ~ x + y + Condition(PC1), data=dd), permutations=P)
+  cat(sprintf("fracción pura suelo [a]: F=%.2f p=%.4f | pura espacio [c]: F=%.2f p=%.4f\n", f1$F[1], f1$`Pr(>F)`[1], f2$F[1], f2$`Pr(>F)`[1]))
+  vp2 <- varpart(bc, ~cob, sp, data=meta); print(round(vp2$part$indfract[,c("Df","Adj.R.squared")],3))
+  g1 <- anova(dbrda(bc ~ cob + Condition(x + y), data=dd), permutations=P)
+  g2 <- anova(dbrda(bc ~ x + y + Condition(cob), data=dd), permutations=P)
+  cat(sprintf("fracción pura cobertura: F=%.2f p=%.4f | pura espacio: F=%.2f p=%.4f\n", g1$F[1], g1$`Pr(>F)`[1], g2$F[1], g2$`Pr(>F)`[1]))
+  cat("=== PASO 4: PERMANOVA espacio primero ===\n")
+  print(adonis2(bc ~ x + y + cob, data=dd, by="terms", permutations=P))
+}
